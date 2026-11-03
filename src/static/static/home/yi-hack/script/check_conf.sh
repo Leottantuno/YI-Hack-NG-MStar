@@ -143,3 +143,8 @@ do
         fi
     fi
 done
+
+# Legacy alternative RTSP engine removed — always migrate to standard.
+if grep -q '^RTSP_ALT=alternative$' "$SYSTEM_CONF_FILE" 2>/dev/null; then
+    sed -i 's/^RTSP_ALT=alternative$/RTSP_ALT=standard/' "$SYSTEM_CONF_FILE"
+fi

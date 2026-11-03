@@ -6,7 +6,8 @@ What uses RAM/CPU at runtime vs what occupies `/home` flash space are different 
 
 | Lever | Effect | How |
 | :--- | :--- | :--- |
-| `PACK_PROFILE=slim` | Frees NAND in `/home/yi-hack` (ONVIF/SFTP/alt-RTSP/proxychains/timelapse bins + no www `.gz`) | Build-time |
+| `PACK_PROFILE=slim` | Frees NAND in `/home/yi-hack` (ONVIF/SFTP/proxychains/timelapse bins + no www `.gz`) | Build-time |
+| Always stripped | Legacy `rtsp_server_yi` + `h264grabber2` (all profiles) | Build-time |
 | `PACK_STRIP_EXTRA=imggrabber,...` | Extra optional strip | Build-time |
 | Feature flags in `system.conf` | Stops processes → frees RAM/CPU | Runtime |
 | `DISABLE_CLOUD=yes` | Drops p2p/oss/watch_process path | Runtime |
@@ -21,8 +22,7 @@ Target after slim flash: **≥ ~2.5 MiB free** on `/home` (`scripts/check_home_h
 | `dispatch` | IPC mux | Always (core) |
 | `cloud` | Stock cloud / buffer helper | Cloud path or buffer trick when cloud disabled |
 | `h264grabber_l` / `_h` | FIFO video capture | `RTSP=yes` |
-| `rRTSPServer` | RTSP daemon (default) | `RTSP=yes`, `RTSP_ALT` empty/standard |
-| `rtsp_server_yi` | Alt RTSP (stripped in slim) | `RTSP_ALT=alternative` |
+| `rRTSPServer` | RTSP daemon (Live555) | `RTSP=yes` |
 | `mqttv4` / `mqtt-config` | MQTT | Always starts mqttv4; config/advertise when `MQTT=yes` |
 | `httpd` | Web UI | `HTTPD=yes` + USERNAME set |
 | `dropbear` | SSH | `SSHD=yes` |
@@ -70,7 +70,7 @@ CPU time (busybox `ps`): stock `rmm` dominates wall time; next are `rRTSPServer`
 # Public / full feature set (default)
 ./scripts/pack_release.sh y203c 0.3.2
 
-# Slim home image (no ONVIF/SFTP/alt-RTSP/proxychains/timelapse helpers; plain www only)
+# Slim home image (no ONVIF/SFTP/proxychains/timelapse helpers; plain www only)
 PACK_PROFILE=slim ./scripts/pack_release.sh y203c 0.3.2
 
 # Slim + drop imggrabber explicitly

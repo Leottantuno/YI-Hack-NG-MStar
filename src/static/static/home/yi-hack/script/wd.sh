@@ -80,46 +80,6 @@ check_rtsp()
     fi
 }
 
-check_rtsp_alt()
-{
-    if [ "$(get_camera_config SWITCH_ON)" = "yes" ] ; then
-        LISTEN=$(netstat -an 2>&1 | grep ":$RTSP_PORT_NUMBER " | grep LISTEN | grep -c ^)
-        if [ "$LISTEN" -eq 0 ]; then
-            echo "$(date +'%Y-%m-%d %H:%M:%S') - RTSP alt port not listening, restarting..." >> $LOG_FILE
-            killall -q rtsp_server_yi
-            killall -q h264grabber h264grabber_l h264grabber_h
-            sleep 1
-            restart_rtsp
-            return
-        fi
-
-        STREAM_CONF=$(get_config RTSP_STREAM)
-        if [ "$STREAM_CONF" = "low" ] || [ "$STREAM_CONF" = "both" ]; then
-            if ! is_running "h264grabber_l" || ! is_running "rtsp_server_yi"; then
-                echo "$(date +'%Y-%m-%d %H:%M:%S') - Missing processes for low res (alt), restarting..." >> $LOG_FILE
-                killall -q rtsp_server_yi
-                killall -q h264grabber h264grabber_l h264grabber_h
-                sleep 1
-                restart_rtsp
-                return
-            fi
-        fi
-
-        if [ "$STREAM_CONF" = "high" ] || [ "$STREAM_CONF" = "both" ]; then
-            if ! is_running "h264grabber_h" || ! is_running "rtsp_server_yi"; then
-                echo "$(date +'%Y-%m-%d %H:%M:%S') - Missing processes for high res (alt), restarting..." >> $LOG_FILE
-                killall -q rtsp_server_yi
-                killall -q h264grabber h264grabber_l h264grabber_h
-                sleep 1
-                restart_rtsp
-                return
-            fi
-        fi
-    else
-        echo "Camera is swiched off no rtsp restart needed" >> $LOG_FILE
-    fi
-}
-
 check_rtsp_go2rtc()
 {
     if [ "$(get_camera_config SWITCH_ON)" = "yes" ] ; then
@@ -172,7 +132,7 @@ check_mem()
         if [ "$MEM_AVAIL" -lt 2500 ]; then
             # Imminent OOM danger: restart RTSP pipeline to release leaking buffers
             echo "$(date +'%Y-%m-%d %H:%M:%S') - Critically low memory (${MEM_AVAIL}KB), restarting RTSP..." >> "$LOG_FILE"
-            killall -q rRTSPServer rtsp_server_yi
+            killall -q rRTSPServer
             killall -q h264grabber h264grabber_l h264grabber_h
             sleep 1
             sync
@@ -268,15 +228,17 @@ if [ ! -z $RTSP_PORT ]; then
 fi
 
 RTSP_ALT=$(get_config RTSP_ALT)
+# Legacy alternative engine removed; treat as standard.
+if [ "$RTSP_ALT" = "alternative" ]; then
+    RTSP_ALT="standard"
+fi
 
 echo "$(date +'%Y-%m-%d %H:%M:%S') - Starting RTSP watchdog..." >> $LOG_FILE
 
 while true
 do
     check_mem
-    if [ "$RTSP_ALT" = "alternative" ]; then
-        check_rtsp_alt
-    elif [ "$RTSP_ALT" = "go2rtc" ]; then
+    if [ "$RTSP_ALT" = "go2rtc" ]; then
         check_rtsp_go2rtc
     else
         check_rtsp

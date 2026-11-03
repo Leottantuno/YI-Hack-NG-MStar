@@ -40,12 +40,16 @@ init_config()
     fi
 
     if [[ $(get_config RTSP) == "yes" ]] ; then
-        if [[ $(get_config RTSP_ALT) == "alternative" ]] ; then
-            RTSP_DAEMON="rtsp_server_yi"
-        elif [[ $(get_config RTSP_ALT) == "go2rtc" ]] ; then
+        RTSP_ALT_CFG=$(get_config RTSP_ALT)
+        # Legacy alternative engine removed; migrate to standard.
+        if [ "$RTSP_ALT_CFG" == "alternative" ]; then
+            RTSP_ALT_CFG="standard"
+        fi
+        if [ "$RTSP_ALT_CFG" == "go2rtc" ] ; then
             RTSP_DAEMON="go2rtc"
             if [ ! -f /tmp/sd/yi-hack/bin/go2rtc ]; then
                 RTSP_DAEMON="rRTSPServer"
+                RTSP_ALT_CFG="standard"
             fi
         else
             RTSP_DAEMON="rRTSPServer"
@@ -54,14 +58,7 @@ init_config()
         RTSP_AUDIO=$(get_config RTSP_AUDIO)
         NR_LEVEL=$(get_config RTSP_AUDIO_NR_LEVEL)
         if [ "$RTSP_AUDIO" == "aac" ]; then
-            if [[ $(get_config RTSP_ALT) == "alternative" ]] ; then
-                # alternative is not able to convert PCM to AAC
-                RTSP_AUDIO="alaw"
-                ONVIF_AUDIO_ENCODER="audio_encoder=alaw"
-                NR_LEVEL=""
-            else
-                ONVIF_AUDIO_ENCODER="audio_encoder=aac"
-            fi
+            ONVIF_AUDIO_ENCODER="audio_encoder=aac"
             HG2_AUDIO="-a"
         elif [ "$RTSP_AUDIO" == "pcm" ]; then
             ONVIF_AUDIO_ENCODER="audio_encoder=none"
@@ -84,7 +81,7 @@ init_config()
         fi
 
         RTSP_RES=$(get_config RTSP_STREAM)
-        RTSP_ALT=$(get_config RTSP_ALT)
+        RTSP_ALT=$RTSP_ALT_CFG
     fi
 
     ONVIF_AUDIO_BC=$(get_config ONVIF_AUDIO_BC)
@@ -178,32 +175,6 @@ start_rtsp_go2rtc()
     /tmp/sd/yi-hack/bin/go2rtc -c /tmp/go2rtc.yaml -d
 }
 
-start_rtsp_alternative()
-{
-    CODEC_LOW=$(cat /tmp/lowres)
-    if [ ! -z $CODEC_LOW ]; then
-        CODEC_LOW="-c "$CODEC_LOW
-    fi
-    CODEC_HIGH=$(cat /tmp/highres)
-    if [ ! -z $CODEC_HIGH ]; then
-        CODEC_HIGH="-C "$CODEC_HIGH
-    fi
-
-    start_rtsp_grabbers
-    case "$RTSP_RES" in
-        low)
-            $RTSP_DAEMON -m $MODEL_SUFFIX -r low $CODEC_LOW $RTSP_AUDIO_OPTION $P_RTSP_PORT $RTSP_USER $RTSP_PASSWORD $RTSP_AUDIO_BC $NR_LEVEL > /dev/null &
-            ;;
-        high)
-            $RTSP_DAEMON -m $MODEL_SUFFIX -r high $CODEC_HIGH $RTSP_AUDIO_OPTION $P_RTSP_PORT $RTSP_USER $RTSP_PASSWORD $RTSP_AUDIO_BC $NR_LEVEL > /dev/null &
-            ;;
-        both)
-            $RTSP_DAEMON -m $MODEL_SUFFIX -r both $CODEC_LOW $CODEC_HIGH $RTSP_AUDIO_OPTION $P_RTSP_PORT $RTSP_USER $RTSP_PASSWORD $RTSP_AUDIO_BC $NR_LEVEL > /dev/null &
-            ;;
-    esac
-    ensure_rtsp_watchdog
-}
-
 start_rtsp_standard()
 {
     CODEC_LOW="h264"
@@ -244,8 +215,6 @@ start_rtsp()
 
     if [ "$RTSP_ALT" == "go2rtc" ]; then
         start_rtsp_go2rtc
-    elif [ "$RTSP_ALT" == "alternative" ]; then
-        start_rtsp_alternative
     else
         start_rtsp_standard
     fi
@@ -257,7 +226,7 @@ stop_rtsp()
     killall -q $RTSP_DAEMON 2>/dev/null
     # Always stop grabbers too — leaving them alive after killing the RTSP
     # daemon leaves FIFO writers without a reader (SIGPIPE/EOF races, issue #597).
-    killall -q h264grabber h264grabber_l h264grabber_h h264grabber2 2>/dev/null
+    killall -q h264grabber h264grabber_l h264grabber_h 2>/dev/null
     killall -q go2rtc 2>/dev/null
 }
 

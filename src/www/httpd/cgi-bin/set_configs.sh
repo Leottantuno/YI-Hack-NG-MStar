@@ -153,6 +153,10 @@ for ROW in $ROWS; do
             sed -i "s/^\(${KEY}\s*=\s*\).*$/\1${VALUE}/" $CONF_FILE
         fi
     else
+        # Legacy alternative RTSP engine removed — coerce to standard.
+        if [ "$KEY" == "RTSP_ALT" ] && [ "$VALUE" == "alternative" ]; then
+            VALUE="standard"
+        fi
         KEY=$(echo "$KEY" | sedencode)
         VALUE=$(echo "$VALUE" | sedencode)
         sed -i "s/^\(${KEY}\s*=\s*\).*$/\1${VALUE}/" $CONF_FILE

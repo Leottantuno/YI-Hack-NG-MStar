@@ -17,10 +17,9 @@ start_rtsp()
 stop_rtsp()
 {
     killall -q wd.sh 2>/dev/null
-    killall -q rtsp_server_yi 2>/dev/null
     killall -q rRTSPServer 2>/dev/null
     killall -q go2rtc 2>/dev/null
-    killall -q h264grabber h264grabber_l h264grabber_h h264grabber2 2>/dev/null
+    killall -q h264grabber h264grabber_l h264grabber_h 2>/dev/null
 }
 
 ps_program()

@@ -6,8 +6,9 @@ set -e
 #
 # Env:
 #   PACK_PROFILE=full|slim   (default: full)
-#     full — public release: keep ONVIF, alt-RTSP, proxychains, SFTP, timelapse helpers
-#     slim — drop optional modules for /home headroom (no ONVIF/SFTP/alt-RTSP/proxychains/timelapse bins)
+#     full — public release: keep ONVIF, proxychains, SFTP, timelapse helpers
+#     slim — drop optional modules for /home headroom (no ONVIF/SFTP/proxychains/timelapse bins)
+#     Always strips legacy rtsp_server_yi + h264grabber2 (both profiles)
 #   PACK_STRIP_EXTRA=imggrabber,jq   comma-separated extra basenames to remove (any profile)
 
 WORKSPACE="$(cd "$(dirname "$0")/.." && pwd)"
@@ -124,10 +125,12 @@ strip_basename() {
 
 strip_optional_modules() {
     echo "4b. Stripping optional modules for PACK_PROFILE=$PACK_PROFILE..."
-    local names=""
+    # Always drop the legacy alternative RTSP engine (rtsp_server_yi) and its
+    # companion grabber — only rRTSPServer / optional go2rtc remain.
+    local names="rtsp_server_yi h264grabber2"
     if [ "$PACK_PROFILE" = "slim" ]; then
-        # Always safe on slim: unused when features off / not needed for minimal boot
-        names="rtsp_server_yi proxychains4 libproxychains4.so h264grabber2 avimake minimp4_yi"
+        # Unused when features off / not needed for minimal boot
+        names="$names proxychains4 libproxychains4.so avimake minimp4_yi"
         # Slim = no ONVIF / no SFTP (documented)
         names="$names onvif_notify_server wsd_simple_server sftp-server"
     fi
@@ -135,10 +138,6 @@ strip_optional_modules() {
         local extra
         extra="$(echo "$PACK_STRIP_EXTRA" | tr ',' ' ')"
         names="$names $extra"
-    fi
-    if [ -z "$names" ]; then
-        echo "    (nothing to strip)"
-        return
     fi
     for n in $names; do
         strip_basename "$n"
