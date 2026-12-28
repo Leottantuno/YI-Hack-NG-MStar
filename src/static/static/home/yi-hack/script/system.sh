@@ -147,8 +147,8 @@ if httpd_auth_ready ; then
     echo "/:$USERNAME:$PASSWORD" >> /tmp/httpd.conf
     chmod 0600 /tmp/httpd.conf
 else
-    # Fail closed: never start httpd without Basic Auth credentials.
-    log "USERNAME empty — httpd will not start until web credentials are set" 1
+    # Fail closed: never start httpd without both username and password.
+    log "USERNAME/PASSWORD incomplete — httpd will not start until both are set" 1
     rm -f /tmp/httpd.conf
     touch /tmp/httpd.conf
     chmod 0600 /tmp/httpd.conf
@@ -209,7 +209,7 @@ if [[ $(get_config HTTPD) == "yes" ]] ; then
         log "Starting http"
         httpd -p $HTTPD_PORT -h $YI_HACK_PREFIX/www/ -c /tmp/httpd.conf
     else
-        log "Skipping httpd: set USERNAME/PASSWORD in system.conf first" 1
+        log "Skipping httpd: set both USERNAME and PASSWORD in system.conf first" 1
     fi
 fi
 
@@ -268,11 +268,15 @@ if [[ $(get_config RTSP) == "yes" ]] ; then
 fi
 
 if [[ $(get_config ONVIF) == "yes" ]] ; then
-    log "Starting onvif"
-    $START_STOP_SCRIPT onvif start
+    if httpd_auth_ready ; then
+        log "Starting onvif"
+        $START_STOP_SCRIPT onvif start
 
-    if [[ $(get_config ONVIF_WSDD) == "yes" ]] ; then
-        $START_STOP_SCRIPT wsdd start
+        if [[ $(get_config ONVIF_WSDD) == "yes" ]] ; then
+            $START_STOP_SCRIPT wsdd start
+        fi
+    else
+        log "Skipping onvif: set both USERNAME and PASSWORD in system.conf first" 1
     fi
 fi
 

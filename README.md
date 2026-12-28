@@ -32,7 +32,7 @@
 - **Modern CI & Cross-Compilation**:
   - Automated GitHub Actions builds compiling ARM binaries in Docker (`borodiliz/yi-hack`), resolving legacy Debian archive and DNS resolution issues.
 - **Developer & Deployment Helpers**:
-  - Integrated `scripts/cam_ssh.sh` utility to automate SSH/SCP deployment and hot-reloading on physical cameras.
+  - `scripts/cam_ssh.sh` / `cam_deploy_www.sh` for SSH + legacy SCP and web UI pushes. Canonical lab workflow: [docs/camera-ops.md](docs/camera-ops.md).
 
 ---
 
@@ -44,6 +44,7 @@
 - [Installation Guide](#installation-guide)
   - [Option A: Hot Update for Existing yi-hack Cameras (No Re-flash)](#option-a-hot-update-for-existing-yi-hack-cameras-no-re-flash)
   - [Option B: Fresh Installation from SD Card](#option-b-fresh-installation-from-sd-card)
+- [Camera ops (lab / deploy)](#camera-ops-lab--deploy)
 - [Services & Configuration](#services--configuration)
   - [RTSP Video & Audio Stream URLs](#rtsp-video--audio-stream-urls)
   - [Snapshot API](#snapshot-api)
@@ -151,19 +152,14 @@ If your camera is already running `yi-hack-MStar` (v0.5.8 or similar), you **do 
 3. Restart services or reboot the camera.
 
 #### Quick deploy using `cam_ssh.sh`:
-Create a `.env` file in the repository root:
 ```bash
-CAM_UN=admin
-CAM_PW=your_password
-CAM_HOST=192.168.1.100
+cp .env.example .env   # set CAM_UN, CAM_PW, CAM_HOST
+./scripts/cam_ssh.sh --host 192.168.2.62 --scp src/rRTSPServer/_install/bin/rRTSPServer /home/yi-hack/bin/rRTSPServer
+./scripts/cam_ssh.sh --host 192.168.2.62 --scp src/h264grabber/_install/bin/h264grabber /home/yi-hack/bin/h264grabber
+./scripts/cam_ssh.sh --host 192.168.2.62 'chmod 755 /home/yi-hack/bin/rRTSPServer /home/yi-hack/bin/h264grabber; killall -9 rRTSPServer h264grabber; sleep 1; /home/yi-hack/script/wd.sh &'
 ```
-Then run:
-```bash
-./scripts/cam_ssh.sh --scp src/rRTSPServer/_install/bin/rRTSPServer /tmp/sd/yi-hack/bin/rRTSPServer
-./scripts/cam_ssh.sh --scp src/h264grabber/_install/bin/h264grabber /tmp/sd/yi-hack/bin/h264grabber
-./scripts/cam_ssh.sh --scp src/static/static/home/yi-hack/script/wd.sh /tmp/sd/yi-hack/script/wd.sh
-./scripts/cam_ssh.sh 'killall -9 rRTSPServer h264grabber; sleep 1; /home/yi-hack/script/wd.sh &'
-```
+
+For web UI, firmware packs, and the **scp vs wget** decision table, use the lab runbook: **[docs/camera-ops.md](docs/camera-ops.md)**.
 
 ---
 
@@ -177,7 +173,44 @@ Then run:
 6. The status LED will illuminate yellow and flash for ~30 seconds while writing.
 7. After reboot, the yellow LED will stay on for 1-2 minutes during the final initialization.
 8. A steady blue LED indicates a successful Wi-Fi connection.
-9. Open your web browser and navigate to `http://<IP-OF-CAMERA>` to configure settings.
+9. First boot ships with empty `USERNAME`/`PASSWORD`, locked root (`SSH_PASSWORD` empty), and telnet off. The web UI, RTSP, and ONVIF stay down until both web credentials are set. The web UI cannot be used for that first step because `httpd` does not start without them.
+
+   **Firmware upgrade** from an existing yi-hack install restores `etc/*.conf` and `passwd` from the SD backup, so previous credentials keep working.
+
+   **Fresh SD flash** bootstrap (pick one):
+   - If SSH already works, edit `/home/yi-hack/etc/system.conf` (`USERNAME`, `PASSWORD`, and `SSH_PASSWORD`), then reboot.
+   - Otherwise put a `yi-hack/startup.sh` on the SD card *before* first boot. `system.sh` runs `/tmp/sd/yi-hack/startup.sh` at the end of boot. Example (choose your own values; do not leave them empty):
+
+```sh
+#!/bin/sh
+CONF=/home/yi-hack/etc/system.conf
+sed -i 's/^USERNAME=.*/USERNAME=admin/' "$CONF"
+sed -i 's/^PASSWORD=.*/PASSWORD=change-me/' "$CONF"
+sed -i 's/^SSH_PASSWORD=.*/SSH_PASSWORD=change-me-too/' "$CONF"
+reboot
+```
+
+   After reboot, open `http://<IP-OF-CAMERA>` and sign in with the username and password you set. Use `rtsp://<username>:<password>@<IP>/ch0_0.h264` for RTSP.
+
+---
+
+## Camera ops (lab / deploy)
+
+Day-to-day work on physical cameras (SSH, file copy, www push, local firmware upgrade) is documented once and kept authoritative here:
+
+**→ [docs/camera-ops.md](docs/camera-ops.md)**
+
+Short version:
+
+| Task | Command |
+| :--- | :--- |
+| Shell | `./scripts/cam_ssh.sh --host <IP> '…'` |
+| Copy small files | `./scripts/cam_ssh.sh --host <IP> --scp local remote` (legacy SCP `-O`) |
+| Deploy web UI | `./scripts/cam_deploy_www.sh --host <IP>` |
+| Pack firmware | `PACK_PROFILE=slim ./scripts/pack_release.sh y203c <ver>` |
+| Headroom | `./scripts/check_home_headroom.sh cam <IP>` |
+
+Flash size / process map: [docs/resource-profile.md](docs/resource-profile.md).
 
 ---
 
@@ -191,7 +224,7 @@ Then run:
 | **Low Resolution (360p)** | `rtsp://<CAM-IP>/ch0_1.h264` | Lower bandwidth video + audio |
 | **Audio Only** | `rtsp://<CAM-IP>/ch0_2.h264` | G.711 $\mu$-law audio stream |
 
-*If authentication is enabled in the Web UI, use `rtsp://<username>:<password>@<CAM-IP>/ch0_0.h264`.*
+*RTSP requires both `USERNAME` and `PASSWORD`. Use `rtsp://<username>:<password>@<CAM-IP>/ch0_0.h264`.*
 
 ### Snapshot API
 
@@ -239,6 +272,8 @@ Alternatively, push changes to the repository and download the artifacts automat
 
 ### Packaging a release (`pack_release`)
 
+The pack overlays this tree’s `www`, RTSP binaries, boot scripts, `etc/*.conf`, `etc/passwd`, and `bin/cloudAPI*` wrappers onto the upstream 0.5.8 home image. Base-only files under `etc/` are left in place. Packed defaults are `TELNETD=no`, empty web credentials, and a locked root account. After a later firmware upgrade, `system.sh` restores the camera’s previous conf from the SD backup.
+
 ```bash
 # Full public image (default): ONVIF, alt-RTSP, proxychains, www plain+.gz
 ./scripts/pack_release.sh y203c 0.3.2
@@ -254,7 +289,7 @@ PACK_PROFILE=slim PACK_STRIP_EXTRA=imggrabber ./scripts/pack_release.sh y203c 0.
 ./scripts/check_home_headroom.sh cam 192.168.2.62
 ```
 
-See [docs/resource-profile.md](docs/resource-profile.md) for RAM/CPU process mapping vs flash slimdown.
+See [docs/resource-profile.md](docs/resource-profile.md) for RAM/CPU process mapping vs flash slimdown, and [docs/camera-ops.md](docs/camera-ops.md) to push the packed image to a lab camera.
 
 ---
 

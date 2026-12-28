@@ -1,9 +1,13 @@
 #!/bin/sh
 # SSH/SCP helper using gitignored .env credentials.
+# Canonical camera access — see docs/camera-ops.md.
+#
 # Usage:
-#   scripts/cam_ssh.sh [host] 'remote command'
-#   scripts/cam_ssh.sh --scp local remote_path
-#   scripts/cam_ssh.sh --host 192.168.2.63 'uname -a'
+#   scripts/cam_ssh.sh [--host IP] 'remote command'
+#   scripts/cam_ssh.sh [--host IP] --scp local remote_path
+#
+# --scp always uses OpenSSH legacy protocol (-O): Dropbear on yi-hack has no
+# sftp-server, so default modern scp fails with "sftp-server: not found".
 
 set -e
 ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
@@ -31,11 +35,11 @@ REMOTE_ENV='export PATH=/usr/bin:/usr/sbin:/bin:/sbin:/home/base/tools:/home/yi-
 if [ "$MODE" = "scp" ]; then
     LOCAL="$1"
     REMOTE="$2"
-    [ -n "$LOCAL" ] && [ -n "$REMOTE" ] || { echo "usage: $0 --scp local remote" >&2; exit 2; }
+    [ -n "$LOCAL" ] && [ -n "$REMOTE" ] || { echo "usage: $0 [--host IP] --scp local remote" >&2; exit 2; }
     export HOST SSH_USER CAM_PW LOCAL REMOTE
     expect << 'EOF'
-set timeout 60
-spawn scp -o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no -o LogLevel=ERROR -o PreferredAuthentications=password -o PubkeyAuthentication=no $env(LOCAL) $env(SSH_USER)@$env(HOST):$env(REMOTE)
+set timeout 90
+spawn scp -O -o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no -o LogLevel=ERROR -o PreferredAuthentications=password -o PubkeyAuthentication=no $env(LOCAL) $env(SSH_USER)@$env(HOST):$env(REMOTE)
 expect {
   -re "(?i)password:" { send -- "$env(CAM_PW)\r"; exp_continue }
   eof
@@ -45,10 +49,10 @@ exit [lindex $result 3]
 EOF
 else
     CMD="$REMOTE_ENV $*"
-    [ -n "$*" ] || { echo "usage: $0 [ --host IP ] 'cmd'" >&2; exit 2; }
+    [ -n "$*" ] || { echo "usage: $0 [--host IP] 'cmd'" >&2; exit 2; }
     export HOST SSH_USER CAM_PW CMD
     expect << 'EOF'
-set timeout 60
+set timeout 90
 spawn ssh -o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no -o LogLevel=ERROR -o PreferredAuthentications=password -o PubkeyAuthentication=no $env(SSH_USER)@$env(HOST) $env(CMD)
 expect {
   -re "(?i)password:" { send -- "$env(CAM_PW)\r"; exp_continue }
@@ -58,3 +62,4 @@ catch wait result
 exit [lindex $result 3]
 EOF
 fi
+

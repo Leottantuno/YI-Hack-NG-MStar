@@ -34,6 +34,7 @@ log()
 
 # Populate USERNAME/PASSWORD and related auth strings from system.conf.
 # Sets: USERNAME, PASSWORD, RTSP_USERPWD, ONVIF_USERPWD, HTTPD_AUTH_READY
+# httpd / RTSP / ONVIF require BOTH username and password (fail closed).
 load_web_credentials()
 {
     USERNAME=$(get_config USERNAME)
@@ -42,26 +43,27 @@ load_web_credentials()
     ONVIF_USERPWD=""
     HTTPD_AUTH_READY=no
 
-    if [ -n "$USERNAME" ]; then
+    if [ -n "$USERNAME" ] && [ -n "$PASSWORD" ]; then
         RTSP_USERPWD="$USERNAME:$PASSWORD@"
         ONVIF_USERPWD="user=$USERNAME\npassword=$PASSWORD"
         HTTPD_AUTH_READY=yes
     fi
 }
 
-# Require both USERNAME and PASSWORD for RTSP/ONVIF auth flags.
+# Require both USERNAME and PASSWORD before RTSP may start.
 # Sets: RTSP_AUTH_OK, RTSP_USER, RTSP_PASSWORD (daemon CLI args)
 setup_rtsp_auth_args()
 {
-    RTSP_AUTH_OK=yes
+    RTSP_AUTH_OK=no
     RTSP_USER=""
     RTSP_PASSWORD=""
 
     if [ -n "$USERNAME" ] && [ -n "$PASSWORD" ]; then
         RTSP_USER="-u $USERNAME"
         RTSP_PASSWORD="-w $PASSWORD"
-    elif [ -n "$USERNAME" ] || [ -n "$PASSWORD" ]; then
-        echo "RTSP: USERNAME/PASSWORD incomplete — refusing to start RTSP unauthenticated" >&2
+        RTSP_AUTH_OK=yes
+    else
+        echo "RTSP: USERNAME and PASSWORD required — refusing to start RTSP unauthenticated" >&2
         RTSP_AUTH_OK=no
     fi
 }

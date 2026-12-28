@@ -50,6 +50,7 @@ free
 ```
 
 Or via helper: `scripts/cam_ssh.sh --host 192.168.x.y '...'`.
+Full camera interaction runbook (SCP, www deploy, firmware upgrade): [camera-ops.md](camera-ops.md).
 
 ## Baseline notes (sampled 2026-11-02)
 

@@ -20,11 +20,11 @@ init_config()
     fi
 
     load_web_credentials
-    if [ -n "$USERNAME" ] && [ -z "$PASSWORD" ]; then
-        echo "USERNAME set but PASSWORD empty — ONVIF/RTSP auth incomplete" >&2
-        RTSP_AUTH_OK=no
-    else
+    if httpd_auth_ready; then
         RTSP_AUTH_OK=yes
+    else
+        echo "USERNAME and PASSWORD required — ONVIF/RTSP will not start unauthenticated" >&2
+        RTSP_AUTH_OK=no
     fi
 
     RTSP_PORT=$(get_port_config RTSP_PORT 554)
@@ -74,7 +74,7 @@ init_config()
         if [ ! -z $RTSP_PORT ]; then
             P_RTSP_PORT="-p "$RTSP_PORT
         fi
-        # Require both credentials for RTSP auth; never pass only one (fail-open).
+        # Require both credentials; never start RTSP unauthenticated.
         setup_rtsp_auth_args
         if [ ! -z $NR_LEVEL ]; then
             NR_LEVEL="-n "$NR_LEVEL
@@ -148,6 +148,11 @@ ensure_rtsp_watchdog()
 
 start_rtsp_go2rtc()
 {
+    if ! httpd_auth_ready; then
+        echo "Skipping go2rtc start: set both USERNAME and PASSWORD in system.conf" >&2
+        return
+    fi
+
     echo "streams:" > /tmp/go2rtc.yaml
     if [ "$RTSP_RES" == "high" ] || [ "$RTSP_RES" == "both" ]; then
         echo "  ch0_0.h264:" >> /tmp/go2rtc.yaml
@@ -238,6 +243,11 @@ onvif_profile_line()
 
 start_onvif()
 {
+    if ! httpd_auth_ready; then
+        echo "Skipping ONVIF start: set both USERNAME and PASSWORD in system.conf" >&2
+        return
+    fi
+
     if [[ "$2" == "null" ]]; then
         ONVIF_WM_SNAPSHOT=$(get_config ONVIF_WM_SNAPSHOT)
         WATERMARK="&watermark="$ONVIF_WM_SNAPSHOT

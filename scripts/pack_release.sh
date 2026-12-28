@@ -107,6 +107,45 @@ if [ -d "$WORKSPACE/src/static/static/home/yi-hack/script/blacklist" ]; then
     mkdir -p "$FS_DIR/yi-hack/script/blacklist"
     cp -rf "$WORKSPACE/src/static/static/home/yi-hack/script/blacklist/"* "$FS_DIR/yi-hack/script/blacklist/"
 fi
+
+# Overlay etc defaults from static so the packed image does not keep upstream
+# 0.5.8 insecure files (TELNETD=yes, default root hash). Copy only files that
+# exist in static; leave base-only etc files (TZ, proxychains.conf, ...) intact.
+# Firmware upgrades still restore user conf/passwd from the SD backup in system.sh.
+STATIC_YH="$WORKSPACE/src/static/static/home/yi-hack"
+mkdir -p "$FS_DIR/yi-hack/etc"
+OVERLAID_ETC=0
+for f in "$STATIC_YH/etc/"*.conf; do
+    [ -f "$f" ] || continue
+    cp -f "$f" "$FS_DIR/yi-hack/etc/"
+    OVERLAID_ETC=$((OVERLAID_ETC + 1))
+done
+if [ -f "$STATIC_YH/etc/passwd" ]; then
+    cp -f "$STATIC_YH/etc/passwd" "$FS_DIR/yi-hack/etc/passwd"
+fi
+echo "    overlaid $OVERLAID_ETC etc/*.conf + passwd from static (base-only etc files kept)"
+
+# Overlay cloudAPI wrappers when this tree ships them
+mkdir -p "$FS_DIR/yi-hack/bin"
+for wrap in cloudAPI cloudAPI_fake; do
+    if [ -f "$STATIC_YH/bin/$wrap" ]; then
+        cp -f "$STATIC_YH/bin/$wrap" "$FS_DIR/yi-hack/bin/$wrap"
+        chmod 755 "$FS_DIR/yi-hack/bin/$wrap"
+        echo "    overlaid bin/$wrap"
+    fi
+done
+
+# mqtt-config: overlay a prebuilt binary if present. compile.mqtt-config needs
+# mosquitto / wolfssl / wolfmqtt install trees; pack_release does not rebuild those.
+MQTT_BIN="$WORKSPACE/src/mqtt-config/_install/bin/mqtt-config"
+if [ -f "$MQTT_BIN" ]; then
+    cp -f "$MQTT_BIN" "$FS_DIR/yi-hack/bin/mqtt-config"
+    chmod 755 "$FS_DIR/yi-hack/bin/mqtt-config"
+    echo "    overlaid bin/mqtt-config from src/mqtt-config/_install"
+else
+    echo "    note: mqtt-config not built in this tree; keeping base image binary"
+fi
+
 echo "$OUT_VER" > "$FS_DIR/yi-hack/version"
 echo "$PACK_PROFILE" > "$FS_DIR/yi-hack/pack_profile"
 
@@ -145,6 +184,76 @@ strip_optional_modules() {
 }
 
 strip_optional_modules
+
+assert_pack_overlay() {
+    echo "4c. Asserting pack overlay and security defaults..."
+    local yh="$FS_DIR/yi-hack"
+    local profile_got passwd_hash conf_user conf_pass missing n
+
+    if [ ! -f "$yh/pack_profile" ]; then
+        echo "ERROR: pack_profile was not written"
+        exit 1
+    fi
+    profile_got="$(cat "$yh/pack_profile")"
+    if [ "$profile_got" != "$PACK_PROFILE" ]; then
+        echo "ERROR: pack_profile is '$profile_got', expected '$PACK_PROFILE'"
+        exit 1
+    fi
+    echo "    OK pack_profile=$PACK_PROFILE"
+
+    missing=""
+    for n in rtsp_server_yi h264grabber2; do
+        if find "$yh" \( -type f -o -type l \) \( -name "$n" -o -name "${n}.so*" \) 2>/dev/null | grep -q .; then
+            missing="$missing $n"
+        fi
+    done
+    if [ "$PACK_PROFILE" = "slim" ]; then
+        for n in proxychains4 libproxychains4.so avimake minimp4_yi onvif_notify_server wsd_simple_server sftp-server; do
+            if find "$yh" \( -type f -o -type l \) \( -name "$n" -o -name "${n}.so*" \) 2>/dev/null | grep -q .; then
+                missing="$missing $n"
+            fi
+        done
+    fi
+    if [ -n "$missing" ]; then
+        echo "ERROR: stripped basenames still present:$missing"
+        exit 1
+    fi
+    echo "    OK stripped basenames absent"
+
+    if [ ! -f "$yh/etc/passwd" ]; then
+        echo "ERROR: etc/passwd missing after overlay"
+        exit 1
+    fi
+    passwd_hash="$(awk -F: '$1 == "root" { print $2; exit }' "$yh/etc/passwd")"
+    case "$passwd_hash" in
+        '*'|'!'|'!!') ;;
+        *)
+            echo "ERROR: etc/passwd root account is not locked (expected root:* or equivalent)"
+            exit 1
+            ;;
+    esac
+    echo "    OK passwd root account locked"
+
+    if [ ! -f "$yh/etc/system.conf" ]; then
+        echo "ERROR: etc/system.conf missing after overlay"
+        exit 1
+    fi
+    if ! grep -q '^TELNETD=no$' "$yh/etc/system.conf"; then
+        echo "ERROR: system.conf does not contain TELNETD=no"
+        exit 1
+    fi
+    echo "    OK system.conf TELNETD=no"
+
+    conf_user="$(grep -w USERNAME "$yh/etc/system.conf" | cut -d= -f2-)"
+    conf_pass="$(grep -w PASSWORD "$yh/etc/system.conf" | cut -d= -f2-)"
+    if [ -n "$conf_user" ] || [ -n "$conf_pass" ]; then
+        echo "ERROR: packed system.conf must ship empty USERNAME and PASSWORD"
+        exit 1
+    fi
+    echo "    OK system.conf ships empty USERNAME/PASSWORD"
+}
+
+assert_pack_overlay
 
 echo "5. Re-packing JFFS2 home partition with mkfs.jffs2..."
 docker run --rm --platform linux/amd64 \
