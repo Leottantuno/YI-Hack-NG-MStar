@@ -63,14 +63,42 @@ fw_archive_model_ok()
     return 0
 }
 
-# Optional: verify SHA256SUMS in cwd when sha256sum exists
+# Locate a SHA-256 verifier. Stock yi-hack busybox has sha1sum only; packs may
+# overlay /home/yi-hack/bin/sha256sum so verification can run on-camera.
+fw_sha256sum_bin()
+{
+    if command -v sha256sum >/dev/null 2>&1; then
+        command -v sha256sum
+        return 0
+    fi
+    if [ -x /home/yi-hack/bin/sha256sum ]; then
+        echo /home/yi-hack/bin/sha256sum
+        return 0
+    fi
+    if command -v busybox >/dev/null 2>&1 && busybox sha256sum --help >/dev/null 2>&1; then
+        echo "busybox sha256sum"
+        return 0
+    fi
+    return 1
+}
+
+# If SHA256SUMS is present, require a working verifier and a matching digest.
+# Legacy packs without SHA256SUMS still skip (cannot fail closed on missing sums).
 fw_verify_sha256sums()
 {
-    if [ -f SHA256SUMS ] && command -v sha256sum >/dev/null 2>&1; then
-        sha256sum -c SHA256SUMS >/dev/null 2>&1
-        return $?
+    SHA256_BIN=""
+
+    if [ ! -f SHA256SUMS ]; then
+        return 0
     fi
-    return 0
+
+    SHA256_BIN=$(fw_sha256sum_bin) || {
+        return 1
+    }
+
+    # SHA256_BIN may be "busybox sha256sum" (two words).
+    # shellcheck disable=SC2086
+    $SHA256_BIN -c SHA256SUMS >/dev/null 2>&1
 }
 
 fw_backup_config()
@@ -104,7 +132,7 @@ fw_stage_from_archive()
     fi
 
     if ! fw_archive_tar_ok "$FW_DIR/$ARCHIVE"; then
-        FW_STAGE_ERR="archive corrupted"
+        FW_STAGE_ERR="archive is not a valid gzip tar"
         return 1
     fi
 
@@ -124,9 +152,15 @@ fw_stage_from_archive()
     fi
     rm -f "$ARCHIVE"
 
-    if ! fw_verify_sha256sums; then
-        FW_STAGE_ERR="SHA256SUMS mismatch"
-        return 1
+    if [ -f SHA256SUMS ]; then
+        if ! fw_sha256sum_bin >/dev/null; then
+            FW_STAGE_ERR="SHA256SUMS present but no SHA-256 verifier"
+            return 1
+        fi
+        if ! fw_verify_sha256sums; then
+            FW_STAGE_ERR="SHA256SUMS mismatch"
+            return 1
+        fi
     fi
 
     if ! mv -f sys_* home_* /tmp/sd/ 2>/dev/null; then

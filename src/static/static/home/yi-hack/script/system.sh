@@ -116,7 +116,9 @@ if [ -f $YI_HACK_PREFIX/.fw_upgrade_in_progress ]; then
             cp -f /tmp/sd/.fw_upgrade/$fb $YI_HACK_PREFIX/etc/
         fi
     done
-    chmod 0644 $YI_HACK_PREFIX/etc/*.conf
+    for f in $YI_HACK_PREFIX/etc/*.conf; do
+        [ -f "$f" ] && [ ! -L "$f" ] && chmod 0600 "$f"
+    done
     if [ -f /tmp/sd/.fw_upgrade/hostname ]; then
         cp -f /tmp/sd/.fw_upgrade/hostname $YI_HACK_PREFIX/etc/
         chmod 0644 $YI_HACK_PREFIX/etc/hostname
@@ -127,12 +129,25 @@ if [ -f $YI_HACK_PREFIX/.fw_upgrade_in_progress ]; then
     fi
     if [ -f /tmp/sd/.fw_upgrade/passwd ]; then
         cp -f /tmp/sd/.fw_upgrade/passwd $YI_HACK_PREFIX/etc/
-        chmod 0644 $YI_HACK_PREFIX/etc/passwd
+        chmod 0600 $YI_HACK_PREFIX/etc/passwd
     fi
     rm $YI_HACK_PREFIX/.fw_upgrade_in_progress
 fi
 
 $YI_HACK_PREFIX/script/check_conf.sh
+
+# Secrets stay root-only. httpd, dropbear, and CGI all run as root.
+# Skip dangling etc/*.conf symlinks (proxychains.conf -> /tmp/...) so chmod
+# does not abort before passwd and the remaining conf files.
+lock_secret_files()
+{
+    for f in $YI_HACK_PREFIX/etc/*.conf $YI_HACK_PREFIX/etc/passwd; do
+        if [ -f "$f" ] && [ ! -L "$f" ]; then
+            chmod 0600 "$f"
+        fi
+    done
+}
+lock_secret_files
 
 hostname -F $YI_HACK_PREFIX/etc/hostname
 
@@ -143,6 +158,12 @@ fi
 load_web_credentials
 if httpd_auth_ready ; then
     log "Setting username and password"
+    # Residual risk: /onvif stays unauthenticated at HTTP Basic Auth.
+    # busybox onvif.patch serves onvif_simple_server as CGI under /onvif/;
+    # typical ONVIF clients send WS-UsernameToken, not HTTP Basic, so requiring
+    # Basic Auth here would break Profile S NVRs. Mitigation: ONVIF starts only
+    # when USERNAME and PASSWORD are both set, and those credentials are written
+    # into /tmp/onvif_simple_server.conf (mode 0600).
     echo "/onvif::" > /tmp/httpd.conf
     echo "/:$USERNAME:$PASSWORD" >> /tmp/httpd.conf
     chmod 0600 /tmp/httpd.conf
@@ -229,8 +250,17 @@ fi
 
 if [[ $(get_config NTPD) == "yes" ]] ; then
     log "Starting ntp"
-    # Wait until all the other processes have been initialized
-    sleep 5 && ntpd -p $(get_config NTP_SERVER) &
+    NTP_SERVER=$(get_config NTP_SERVER)
+    # Allow hostname / IPv4 / IPv6 charset only; never expand unquoted.
+    case "$NTP_SERVER" in
+        ''|*[!A-Za-z0-9._:-]*)
+            log "NTP_SERVER invalid — skipping ntpd" 1
+            ;;
+        *)
+            # Wait until all the other processes have been initialized
+            sleep 5 && ntpd -p "$NTP_SERVER" &
+            ;;
+    esac
 fi
 
 log "Starting mqtt services"
@@ -385,5 +415,8 @@ log "Starting custom startup.sh"
 if [ -f "/tmp/sd/yi-hack/startup.sh" ]; then
     /tmp/sd/yi-hack/startup.sh
 fi
+
+# Re-apply after later boot writers (mqtt/config replace) so secrets stay 0600.
+lock_secret_files
 
 log "system.sh completed" 1

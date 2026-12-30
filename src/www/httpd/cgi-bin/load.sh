@@ -64,7 +64,7 @@ RES=$?
 if [ $RES -eq 0 ]; then
     # Reject archives that unpack outside the workdir
     UNSAFE=$(find . -type f ! -name '*.conf' ! -name 'TZ' ! -name 'hostname' ! -name 'passwd' ! -name 'config.7z' 2>/dev/null)
-    PATHS=$(find . -name '*/*' -o -name '..*' 2>/dev/null | head -n 1)
+    PATHS=$(find . -name '*/*' -o -name '..*' 2>/dev/null | sed -n '1p')
     if [ -n "$UNSAFE" ] || [ -n "$PATHS" ]; then
         RES=1
     elif [ -f "system.conf" ] && [ -f "camera.conf" ]; then
@@ -73,7 +73,9 @@ if [ $RES -eq 0 ]; then
                 mv -f "$f" /home/yi-hack/etc/
             fi
         done
-        chmod 0644 /home/yi-hack/etc/*.conf
+        for f in /home/yi-hack/etc/*.conf; do
+            [ -f "$f" ] && [ ! -L "$f" ] && chmod 0600 "$f"
+        done
         if [ -f TZ ]; then
             mv -f TZ /home/yi-hack/etc/
             chmod 0644 /home/yi-hack/etc/TZ
@@ -88,7 +90,7 @@ if [ $RES -eq 0 ]; then
             # Only accept a single root line without shell metacharacters in the shell field
             if grep -q '^root:[^:]*:0:0:' passwd; then
                 mv -f passwd /home/yi-hack/etc/
-                chmod 0644 /home/yi-hack/etc/passwd
+                chmod 0600 /home/yi-hack/etc/passwd
             fi
         fi
         RES=0

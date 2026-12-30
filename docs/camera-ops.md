@@ -64,6 +64,8 @@ H=192.168.2.62
 
 Prefer **`/home/yi-hack/...`** for persistent hotfixes. `/tmp/sd/yi-hack/...` is useful when NAND is full or for SD-overlay experiments — know which tree the running unit actually loads.
 
+BusyBox `reboot` without `-f` does **not** restart these lab cameras (`uptime` stays put). After hot-deploying boot scripts use `reboot -f`, then wait for ping/HTTP. Confirm the reboot with `cat /proc/uptime` (should be tens of seconds, not days).
+
 ---
 
 ## Web UI deploy (canonical)
@@ -83,6 +85,7 @@ What gets pushed:
 - `/home/yi-hack/www/pages/*.html` (at least events + any listed by the script)
 - `/home/yi-hack/www/css/all.css`
 - `/home/yi-hack/www/js/all.js`
+- `/home/yi-hack/www/cgi-bin/*` (compiled CGI; previously skipped, so script-only CGI fixes never landed via this helper)
 
 The deploy script **deletes matching `*.gz`** on the camera so busybox httpd cannot keep serving a stale gzipped bundle after a slim push.
 

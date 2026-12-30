@@ -68,6 +68,17 @@ validateString()
     esac
 }
 
+# Config CGI query conf=TYPE — keep this list in sync with get/set_configs.sh
+validateConfType()
+{
+    case "$1" in
+        system|camera|mqtt|mqtt_advertise|proxychains|ptz_presets)
+            return 0 ;;
+        *)
+            return 1 ;;
+    esac
+}
+
 validateQueryString()
 {
     case $1 in

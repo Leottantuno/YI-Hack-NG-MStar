@@ -44,6 +44,14 @@ scp_one "$WWW_OUT/css/all.css" /home/yi-hack/www/css/all.css
 scp_one "$WWW_OUT/js/all.js" /home/yi-hack/www/js/all.js
 scp_one "$WWW_OUT/index.html" /home/yi-hack/www/index.html
 
+echo "==> Pushing CGI scripts…"
+for f in "$WWW_OUT"/cgi-bin/*; do
+    [ -f "$f" ] || continue
+    base=$(basename "$f")
+    scp_one "$f" "/home/yi-hack/www/cgi-bin/$base"
+done
+"$ROOT/scripts/cam_ssh.sh" --host "$HOST" 'chmod 755 /home/yi-hack/www/cgi-bin/*'
+
 # Always refresh events UI pages (high churn during UX work)
 scp_one "$WWW_OUT/pages/eventsdir.html" /home/yi-hack/www/pages/eventsdir.html
 scp_one "$WWW_OUT/pages/eventsfile.html" /home/yi-hack/www/pages/eventsfile.html
