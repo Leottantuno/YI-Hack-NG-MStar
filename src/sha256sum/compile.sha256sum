@@ -1,0 +1,15 @@
+#!/bin/bash
+# Cross-compile a tiny sha256sum for cameras whose busybox lacks the applet.
+set -e
+SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
+cd "$SCRIPT_DIR"
+
+CROSSPATH="${CROSSPATH:-/opt/yi/arm-linux-gnueabihf-4.8.3-201404/bin}"
+export PATH="${PATH}:${CROSSPATH}"
+CC="${CC:-arm-linux-gnueabihf-gcc}"
+STRIP="${STRIP:-arm-linux-gnueabihf-strip}"
+
+mkdir -p _install/bin
+"$CC" -Os -Wall -o _install/bin/sha256sum sha256sum.c
+"$STRIP" _install/bin/sha256sum
+echo "built _install/bin/sha256sum"

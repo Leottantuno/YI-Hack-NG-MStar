@@ -146,6 +146,27 @@ else
     echo "    note: mqtt-config not built in this tree; keeping base image binary"
 fi
 
+# Stock camera busybox has no sha256sum applet. Overlay a small verifier so
+# fw_common.sh can fail closed when SHA256SUMS is present.
+SHA256_BIN="$WORKSPACE/src/sha256sum/_install/bin/sha256sum"
+if [ ! -x "$SHA256_BIN" ]; then
+    echo "    building sha256sum via Docker toolchain..."
+    docker run --rm --platform linux/amd64 \
+      --entrypoint bash \
+      -v "$WORKSPACE:/workspace" \
+      -w /workspace/src/sha256sum \
+      "$YI_HACK_IMAGE" \
+      -c "./compile.sha256sum"
+fi
+if [ -x "$SHA256_BIN" ]; then
+    cp -f "$SHA256_BIN" "$FS_DIR/yi-hack/bin/sha256sum"
+    chmod 755 "$FS_DIR/yi-hack/bin/sha256sum"
+    echo "    overlaid bin/sha256sum"
+else
+    echo "ERROR: sha256sum verifier missing — firmware staging would fail closed"
+    exit 1
+fi
+
 echo "$OUT_VER" > "$FS_DIR/yi-hack/version"
 echo "$PACK_PROFILE" > "$FS_DIR/yi-hack/pack_profile"
 
