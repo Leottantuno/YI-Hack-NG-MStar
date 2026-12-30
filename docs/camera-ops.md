@@ -110,7 +110,11 @@ PACK_PROFILE=slim ./scripts/pack_release.sh y203c 0.3.2
 
 Artifact: `out/<model>_<ver>-<profile>.tgz` (and headroom report alongside).
 
-Pack overlays static `etc/*.conf` + `etc/passwd` (and `bin/cloudAPI*` when present) so the image ships `TELNETD=no`, empty web credentials, and locked root. Upgrades restore the camera’s previous conf from SD. Fresh flash leaves httpd/RTSP/ONVIF off until both `USERNAME` and `PASSWORD` are set — see the README bootstrap steps. Lab upgrades keep existing credentials.
+Pack overlays static `etc/*.conf` + `etc/passwd` (and `bin/cloudAPI*` when present) so the image ships `TELNETD=no`, empty web credentials, and locked root. It also overlays `bin/mqtt-config` from `src/mqtt-config/_install` (rebuilds via Docker if missing; see [mqtt-config.md](mqtt-config.md)). Upgrades restore the camera’s previous conf from SD. Fresh flash leaves httpd/RTSP/ONVIF off until both `USERNAME` and `PASSWORD` are set — see the README bootstrap steps. Lab upgrades keep existing credentials.
+
+`/onvif` remains an HTTP Basic Auth exception (ONVIF clients use WS-UsernameToken). `system.sh` documents that residual; do not require Basic Auth on `/onvif` unless those clients are known to send it.
+
+If `/tmp/sd/yi-hack/startup.sh` exists, boot runs it as root and logs the overlay. There is no extra flag file — lab SD hooks and fresh-flash bootstrap depend on that path. Treat the SD as trusted media.
 
 ### 2. Stage on camera SD (local upgrade path)
 

@@ -46,6 +46,165 @@ get_conf_type()
     fi
 }
 
+json_error()
+{
+    printf "Content-type: application/json\r\n\r\n"
+    printf "{\n"
+    printf "\"%s\":\"%s\"\\n" "error" "true"
+    printf "}"
+}
+
+# Type-ish checks for keys the UI / HA actually write. Unknown keys are rejected.
+validateSetPair()
+{
+    TYPE="$1"
+    KEY="$2"
+    VALUE="$3"
+
+    case "$TYPE" in
+        system)
+            case "$KEY" in
+                HTTPD|TELNETD|SSHD|FTPD|BUSYBOX_FTPD|MDNSD|DISABLE_CLOUD|REC_WITHOUT_CLOUD|MQTT|RTSP|SPEAKER_AUDIO|SNAPSHOT|SNAPSHOT_VIDEO|SNAPSHOT_LOW|TIMELAPSE|TIMELAPSE_FTP|TIMELAPSE_FTP_SAME_NAME|ONVIF|ONVIF_WSDD|ONVIF_WM_SNAPSHOT|ONVIF_ENABLE_MEDIA2|ONVIF_FAULT_IF_UNKNOWN|ONVIF_FAULT_IF_SET|ONVIF_SYNOLOGY_NVR|TIME_OSD|NTPD|PROXYCHAINSNG|FTP_UPLOAD|FTP_DIR_TREE|FTP_FILE_DELETE_AFTER_UPLOAD|DEBUG_LOG|SWAP_FILE)
+                    validateBool "$VALUE" || return 1
+                    ;;
+                RTSP_ALT)
+                    case "$VALUE" in
+                        standard|go2rtc|alternative) ;;
+                        *) return 1 ;;
+                    esac
+                    ;;
+                RTSP_STREAM|ONVIF_PROFILE)
+                    case "$VALUE" in
+                        high|low|both) ;;
+                        *) return 1 ;;
+                    esac
+                    ;;
+                RTSP_AUDIO)
+                    case "$VALUE" in
+                        no|pcm|alaw|ulaw|aac) ;;
+                        *) return 1 ;;
+                    esac
+                    ;;
+                ONVIF_AUDIO_BC)
+                    case "$VALUE" in
+                        NONE|G711|AAC) ;;
+                        *) return 1 ;;
+                    esac
+                    ;;
+                EVENTS_TIME)
+                    case "$VALUE" in
+                        autodetect|local|gmt) ;;
+                        *) return 1 ;;
+                    esac
+                    ;;
+                RTSP_AUDIO_NR_LEVEL)
+                    validateIntRange "$VALUE" 0 30 || return 1
+                    ;;
+                SWAP_SWAPPINESS|FREE_SPACE)
+                    validateIntRange "$VALUE" 0 100 || return 1
+                    ;;
+                RTSP_PORT|HTTPD_PORT)
+                    validatePort "$VALUE" || return 1
+                    ;;
+                STATIC_IP|STATIC_MASK|STATIC_GW|STATIC_DNS1|STATIC_DNS2)
+                    validateIPv4OrEmpty "$VALUE" || return 1
+                    ;;
+                USERNAME)
+                    case "$VALUE" in
+                        *:*) return 1 ;;
+                    esac
+                    ;;
+                HOSTNAME|TIMEZONE|NTP_SERVER|PASSWORD|SSH_PASSWORD|FTP_HOST|FTP_DIR|FTP_USERNAME|FTP_PASSWORD|ONVIF_NETIF|TIMELAPSE_VDT|CRONTAB)
+                    ;;
+                TIMELAPSE_DT)
+                    ;;
+                *)
+                    return 1
+                    ;;
+            esac
+            ;;
+        camera)
+            case "$KEY" in
+                SWITCH_ON|SAVE_VIDEO_ON_MOTION|MOTION_DETECTION|AI_HUMAN_DETECTION|AI_VEHICLE_DETECTION|AI_ANIMAL_DETECTION|FACE_DETECTION|BABY_CRYING_DETECT|LED|ROTATE|IR|SOUND_DETECTION|MOTION_TRACKING)
+                    validateBool "$VALUE" || return 1
+                    ;;
+                SENSITIVITY)
+                    case "$VALUE" in
+                        low|medium|high) ;;
+                        *) return 1 ;;
+                    esac
+                    ;;
+                CRUISE)
+                    case "$VALUE" in
+                        no|presets|360) ;;
+                        *) return 1 ;;
+                    esac
+                    ;;
+                SOUND_SENSITIVITY)
+                    validateIntRange "$VALUE" 30 90 || return 1
+                    ;;
+                *)
+                    return 1
+                    ;;
+            esac
+            ;;
+        mqtt)
+            case "$KEY" in
+                MQTT_PORT)
+                    validatePort "$VALUE" || return 1
+                    ;;
+                MQTT_KEEPALIVE)
+                    validateIntRange "$VALUE" 1 3600 || return 1
+                    ;;
+                MQTT_QOS|MQTT_RETAIN_BIRTH_WILL|MQTT_RETAIN_MOTION|MQTT_RETAIN_MOTION_IMAGE|MQTT_RETAIN_MOTION_FILES|MQTT_RETAIN_SOUND_DETECTION)
+                    validateIntRange "$VALUE" 0 2 || return 1
+                    ;;
+                MOTION_IMAGE_DELAY)
+                    ;;
+                MQTT_IP|MQTT_CLIENT_ID|MQTT_USER|MQTT_PASSWORD|MQTT_PREFIX|TOPIC_BIRTH_WILL|TOPIC_MOTION|TOPIC_MOTION_IMAGE|TOPIC_MOTION_FILES|TOPIC_SOUND_DETECTION|BIRTH_MSG|WILL_MSG|MOTION_START_MSG|MOTION_STOP_MSG|BABY_CRYING_MSG|SOUND_DETECTION_MSG)
+                    ;;
+                *)
+                    return 1
+                    ;;
+            esac
+            ;;
+        mqtt_advertise)
+            case "$KEY" in
+                MQTT_ADV_LINK_ENABLE|MQTT_ADV_LINK_BOOT|MQTT_ADV_LINK_CRON|MQTT_ADV_INFO_GLOBAL_ENABLE|MQTT_ADV_INFO_GLOBAL_BOOT|MQTT_ADV_INFO_GLOBAL_CRON|MQTT_ADV_CAMERA_SETTING_ENABLE|MQTT_ADV_CAMERA_SETTING_BOOT|MQTT_ADV_CAMERA_SETTING_CRON|MQTT_ADV_TELEMETRY_ENABLE|MQTT_ADV_TELEMETRY_BOOT|MQTT_ADV_TELEMETRY_CRON|HOMEASSISTANT_ENABLE|HOMEASSISTANT_BOOT|HOMEASSISTANT_CRON)
+                    validateBool "$VALUE" || return 1
+                    ;;
+                MQTT_ADV_LINK_CRONTAB|MQTT_ADV_INFO_GLOBAL_CRONTAB|MQTT_ADV_CAMERA_SETTING_CRONTAB|MQTT_ADV_TELEMETRY_CRONTAB|HOMEASSISTANT_CRONTAB)
+                    validateCronSchedule "$VALUE" || return 1
+                    ;;
+                MQTT_ADV_LINK_RETAIN|MQTT_ADV_INFO_GLOBAL_RETAIN|MQTT_ADV_CAMERA_SETTING_RETAIN|MQTT_ADV_TELEMETRY_RETAIN|HOMEASSISTANT_RETAIN)
+                    validateIntRange "$VALUE" 0 1 || return 1
+                    ;;
+                MQTT_ADV_LINK_QOS|MQTT_ADV_INFO_GLOBAL_QOS|MQTT_ADV_CAMERA_SETTING_QOS|MQTT_ADV_TELEMETRY_QOS|HOMEASSISTANT_QOS)
+                    validateIntRange "$VALUE" 0 2 || return 1
+                    ;;
+                MQTT_ADV_LINK_TOPIC|MQTT_ADV_INFO_GLOBAL_TOPIC|MQTT_ADV_CAMERA_SETTING_TOPIC|MQTT_ADV_TELEMETRY_TOPIC|HOMEASSISTANT_MQTT_PREFIX|HOMEASSISTANT_NAME|HOMEASSISTANT_IDENTIFIERS|HOMEASSISTANT_MANUFACTURER|HOMEASSISTANT_MODEL)
+                    ;;
+                *)
+                    return 1
+                    ;;
+            esac
+            ;;
+        proxychains)
+            [ "$KEY" = "PROXYCHAINS_SERVERS" ] || return 1
+            ;;
+        ptz_presets)
+            case "$KEY" in
+                0|1|2|3|4|5|6|7) ;;
+                *) return 1 ;;
+            esac
+            ;;
+        *)
+            return 1
+            ;;
+    esac
+    return 0
+}
+
 . $YI_HACK_PREFIX/www/cgi-bin/validate.sh
 
 if ! $(validateQueryString $QUERY_STRING); then
@@ -94,10 +253,17 @@ for ROW in $ROWS; do
     VALUE=$(echo "$ROW" | cut -d'=' -f2- | sed 's/\t/\\n/g')
 
     if ! $(validateKey $KEY); then
-        printf "Content-type: application/json\r\n\r\n"
-        printf "{\n"
-        printf "\"%s\":\"%s\"\\n" "error" "true"
-        printf "}"
+        json_error
+        exit
+    fi
+
+    if ! validateNoCtrl "$VALUE"; then
+        json_error
+        exit
+    fi
+
+    if ! validateSetPair "$CONF_TYPE" "$KEY" "$VALUE"; then
+        json_error
         exit
     fi
 
@@ -127,13 +293,12 @@ for ROW in $ROWS; do
             echo "$VALUE" > $YI_HACK_PREFIX/etc/hostname
         fi
     elif [ "$KEY" == "CRONTAB" ] ; then
-        # Allow crontab schedule + absolute yi-hack paths only; block shell metacharacters
-        case "$VALUE" in
+        # Allow crontab schedule + paths; keep UI "\n" line separators, reject other backslashes
+        # and the same shell metacharacters system.sh refuses at boot.
+        CRON_CHECK=$(echo "$VALUE" | sed 's/\\n/ /g')
+        case "$CRON_CHECK" in
             *[\;\`\$\|\&\<\>\(\)\{\}\'\"\\]*)
-                printf "Content-type: application/json\r\n\r\n"
-                printf "{\n"
-                printf "\"%s\":\"%s\"\\n" "error" "true"
-                printf "}"
+                json_error
                 exit
                 ;;
         esac

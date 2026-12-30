@@ -105,6 +105,25 @@ void disconnect_callback(struct mosquitto *mosq, void *obj, int result)
     conn_state=CONN_DISCONNECTED;
 }
 
+/* Mosquitto payloads are not guaranteed NUL-terminated; copy payloadlen bytes. */
+static int mqtt_copy_payload(const struct mosquitto_message *message, char *dst, size_t dstsz)
+{
+    if (message == NULL || dst == NULL || dstsz == 0) {
+        return -1;
+    }
+    if (message->payload == NULL || message->payloadlen <= 0) {
+        dst[0] = '\0';
+        return -1;
+    }
+    if ((size_t) message->payloadlen >= dstsz) {
+        dst[0] = '\0';
+        return -1;
+    }
+    memcpy(dst, message->payload, (size_t) message->payloadlen);
+    dst[message->payloadlen] = '\0';
+    return 0;
+}
+
 /*
  * message callback when a message is published
  * mosq     - mosquitto instance
@@ -117,6 +136,7 @@ void disconnect_callback(struct mosquitto *mosq, void *obj, int result)
 void message_callback(struct mosquitto *mosq, void *obj, const struct mosquitto_message *message)
 {
     char topic_prefix[MAX_LINE_LENGTH], topic[MAX_LINE_LENGTH], file[MAX_KEY_LENGTH], param[MAX_KEY_LENGTH];
+    char payload[MAX_VALUE_LENGTH];
     char conf_file[256];
     char *slash;
     bool match = 0;
@@ -165,7 +185,7 @@ void message_callback(struct mosquitto *mosq, void *obj, const struct mosquitto_
             if (debug) printf("Wrong message subtopic\n");
             return;
         }
-        if ((message->payload == NULL) || (strlen(message->payload) == 0)) {
+        if (mqtt_copy_payload(message, payload, sizeof(payload)) != 0) {
             // Send response with a dump of the configuration
             if (!mqtt_safe_token(file)) {
                 if (debug) printf("Rejected unsafe conf2mqtt topic token\n");
@@ -190,8 +210,8 @@ void message_callback(struct mosquitto *mosq, void *obj, const struct mosquitto_
         if (debug) printf("Param is empty\n");
         return;
     }
-    if ((message->payload == NULL) || (strlen(message->payload) == 0)) {
-        if (debug) printf("Payload is empty\n");
+    if (mqtt_copy_payload(message, payload, sizeof(payload)) != 0) {
+        if (debug) printf("Payload is empty or too long\n");
         return;
     }
     // Convert to upper case before validating and saving
@@ -200,25 +220,25 @@ void message_callback(struct mosquitto *mosq, void *obj, const struct mosquitto_
         *s = toupper((unsigned char) *s);
         s++;
     }
-    if (debug) printf("Validating: file \"%s\", parameter \"%s\", value \"%s\"\n", file, param, (char *) message->payload);
-    if (!mqtt_safe_token(file) || !mqtt_safe_token(param) || !mqtt_safe_value((char *) message->payload)) {
+    if (debug) printf("Validating: file \"%s\", parameter \"%s\", value \"%s\"\n", file, param, payload);
+    if (!mqtt_safe_token(file) || !mqtt_safe_token(param) || !mqtt_safe_value(payload)) {
         if (debug) printf("Rejected MQTT command with unsafe topic or payload\n");
         return;
     }
-    if (validate_param(file, param, message->payload) == 1) {
+    if (validate_param(file, param, payload) == 1) {
         // Check if we need to run ipc_cmd
         if (extract_param(ipc_cmd_param, file, param, 8) == 0) {
             if (ipc_cmd_param[0] != '\0') {
                 if (debug) printf("Running ipc template \"%s\"\n", ipc_cmd_param);
-                mqtt_run_ipc_template(ipc_cmd_param, (char *) message->payload);
+                mqtt_run_ipc_template(ipc_cmd_param, payload);
             } else {
                 sprintf(conf_file, "%s/%s.conf", CONF_FILE_PATH, file);
-                if (debug) fprintf(stderr, "Updating file \"%s\", parameter \"%s\" with value \"%s\"\n", file, param, (char *) message->payload);
-                config_replace(conf_file, param, message->payload);
+                if (debug) fprintf(stderr, "Updating file \"%s\", parameter \"%s\" with value \"%s\"\n", file, param, payload);
+                config_replace(conf_file, param, payload);
             }
         }
     } else {
-        printf("Validation error: file \"%s\", parameter \"%s\", value \"%s\"\n", file, param, (char *) message->payload);
+        printf("Validation error: file \"%s\", parameter \"%s\", value \"%s\"\n", file, param, payload);
     }
 }
 

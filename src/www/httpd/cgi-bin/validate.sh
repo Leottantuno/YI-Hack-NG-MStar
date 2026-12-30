@@ -99,6 +99,82 @@ validateKey()
     esac
 }
 
+# Reject CR/LF and other control bytes so conf writers cannot inject extra lines.
+validateNoCtrl()
+{
+    NL='
+'
+    CR=$(printf '\r')
+    case "$1" in
+        *"$NL"*|*"$CR"*)
+            return 1;;
+    esac
+    if printf '%s' "$1" | grep -q '[[:cntrl:]]'; then
+        return 1
+    fi
+    return 0
+}
+
+validateBool()
+{
+    case "$1" in
+        yes|no)
+            return 0;;
+        *)
+            return 1;;
+    esac
+}
+
+validateIntRange()
+{
+    VAL="$1"
+    MIN="$2"
+    MAX="$3"
+    case "$VAL" in
+        ''|*[!0-9]*)
+            return 1;;
+    esac
+    if [ "$VAL" -lt "$MIN" ] || [ "$VAL" -gt "$MAX" ]; then
+        return 1
+    fi
+    return 0
+}
+
+validatePort()
+{
+    validateIntRange "$1" 1 65535
+}
+
+# Empty is allowed (DHCP / unset). Otherwise dotted IPv4-ish.
+validateIPv4OrEmpty()
+{
+    if [ -z "$1" ]; then
+        return 0
+    fi
+    case "$1" in
+        *[!0-9.]*)
+            return 1;;
+        *.*.*.*)
+            return 0;;
+        *)
+            return 1;;
+    esac
+}
+
+# Five-field cron schedule used by mqtt_advertise (command is appended later).
+validateCronSchedule()
+{
+    if [ -z "$1" ]; then
+        return 0
+    fi
+    case "$1" in
+        *[!0-9*,/\ \-]*)
+            return 1;;
+        *)
+            return 0;;
+    esac
+}
+
 # Recording hour directory: YYYYYmmMDDDh e.g. 2024Y01M15D10H
 validateRecDir()
 {

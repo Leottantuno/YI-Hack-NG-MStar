@@ -1,5 +1,8 @@
 #!/bin/bash
 
+export CROSSPATH=/opt/yi/arm-linux-gnueabihf-4.8.3-201404/bin
+export PATH=${PATH}:${CROSSPATH}
+
 source config.mosquitto
 
 if [ "$USE_MOSQUITTO" != "1" ]; then

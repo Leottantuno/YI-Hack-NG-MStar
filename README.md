@@ -125,7 +125,7 @@ This firmware supports cameras running the **MStar Infinity** chipset family.
 ## Features
 
 - **RTSP Server**: High resolution, low resolution, and audio-only streaming endpoints.
-- **ONVIF Server**: Profile S compliant (stream profiles, snapshots, PTZ controls and presets, WS-Discovery).
+- **ONVIF Server**: Profile S compliant (stream profiles, snapshots, PTZ controls and presets, WS-Discovery). HTTP Basic Auth is required for the web UI; `/onvif` stays open at the httpd layer because typical ONVIF clients send WS-UsernameToken rather than HTTP Basic. ONVIF still starts only after both `USERNAME` and `PASSWORD` are set.
 - **Snapshot Service**: HTTP GET snapshot endpoints with optional resolution selection and watermark removal.
 - **Local Web Interface**: Intuitive management panel for configuration, network, and camera controls.
 - **MQTT Broker Client**: Real-time event notifications for motion detection and baby crying detection.
@@ -179,7 +179,7 @@ For web UI, firmware packs, and the **scp vs wget** decision table, use the lab 
 
    **Fresh SD flash** bootstrap (pick one):
    - If SSH already works, edit `/home/yi-hack/etc/system.conf` (`USERNAME`, `PASSWORD`, and `SSH_PASSWORD`), then reboot.
-   - Otherwise put a `yi-hack/startup.sh` on the SD card *before* first boot. `system.sh` runs `/tmp/sd/yi-hack/startup.sh` at the end of boot. Example (choose your own values; do not leave them empty):
+   - Otherwise put a `yi-hack/startup.sh` on the SD card *before* first boot. `system.sh` runs `/tmp/sd/yi-hack/startup.sh` at the end of boot and logs that overlay. There is no extra enable flag: a readable script on the SD is executed as root, so treat the card as trusted media. Example (choose your own values; do not leave them empty):
 
 ```sh
 #!/bin/sh
@@ -266,13 +266,18 @@ cd src/h264grabber
 cd src/rRTSPServer
 ./init.rRTSPServer
 ./compile.rRTSPServer
+
+# Build patched mqtt-config (needs the mosquitto submodule; see docs/mqtt-config.md)
+git submodule update --init src/mosquitto/mosquitto
+cd src/mosquitto && ./compile.mosquitto
+cd ../mqtt-config && ./compile.mqtt-config
 ```
 
 Alternatively, push changes to the repository and download the artifacts automatically compiled by the GitHub Actions workflow in `.github/workflows/build-rrtspserver.yml`.
 
 ### Packaging a release (`pack_release`)
 
-The pack overlays this tree’s `www`, RTSP binaries, boot scripts, `etc/*.conf`, `etc/passwd`, and `bin/cloudAPI*` wrappers onto the upstream 0.5.8 home image. Base-only files under `etc/` are left in place. Packed defaults are `TELNETD=no`, empty web credentials, and a locked root account. After a later firmware upgrade, `system.sh` restores the camera’s previous conf from the SD backup.
+The pack overlays this tree’s `www`, RTSP binaries, patched `mqtt-config` (rebuilt if needed), boot scripts, `etc/*.conf`, `etc/passwd`, and `bin/cloudAPI*` wrappers onto the upstream 0.5.8 home image. Base-only files under `etc/` are left in place. Packed defaults are `TELNETD=no`, empty web credentials, and a locked root account. After a later firmware upgrade, `system.sh` restores the camera’s previous conf from the SD backup.
 
 ```bash
 # Full public image (default): ONVIF, alt-RTSP, proxychains, www plain+.gz

@@ -16,6 +16,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Init mosquitto submodule
+        run: git submodule update --init src/mosquitto/mosquitto
+
       - name: Prefetch build dependencies on host (avoids EOL container networking/DNS issues)
         env:
           FDK_AAC_SHA256: "a4142815d8d52d0e798212a5adea54ecf42bcd4eec8092b37a8cb615ace91dc6"
@@ -69,6 +72,16 @@ jobs:
               ./init.rRTSPServer
               ./compile.rRTSPServer
               file _install/bin/rRTSPServer
+
+              echo "=== Building mosquitto + mqtt-config ==="
+              cd /yi-hack-src/src/mosquitto
+              chmod +x compile.mosquitto
+              ./compile.mosquitto
+              file _install/lib/libmosquitto.so.1
+              cd /yi-hack-src/src/mqtt-config
+              chmod +x compile.mqtt-config
+              ./compile.mqtt-config
+              file _install/bin/mqtt-config
             '
 
       - name: Pack Full Release Firmware Images
@@ -78,9 +91,9 @@ jobs:
           echo "Packaging firmware for version: $VER"
           for MODEL in y203c h201c h305r h307 y23 y25 y30; do
             echo "--- Packing $MODEL (full) ---"
-            PACK_PROFILE=full ./scripts/pack_release.sh "$MODEL" "$VER" 0.5.8 || echo "Skipping $MODEL if base release not found"
+            PACK_PROFILE=full ./scripts/pack_release.sh "$MODEL" "$VER" 0.5.8
             echo "--- Packing $MODEL (slim) ---"
-            PACK_PROFILE=slim ./scripts/pack_release.sh "$MODEL" "$VER" 0.5.8 || echo "Skipping slim $MODEL if base release not found"
+            PACK_PROFILE=slim ./scripts/pack_release.sh "$MODEL" "$VER" 0.5.8
           done
           ls -lh out/
 
@@ -98,6 +111,13 @@ jobs:
           path: src/h264grabber/_install/bin/h264grabber
           if-no-files-found: error
 
+      - name: Upload mqtt-config
+        uses: actions/upload-artifact@v4
+        with:
+          name: mqtt-config-armhf
+          path: src/mqtt-config/_install/bin/mqtt-config
+          if-no-files-found: error
+
       - name: Upload Firmware Archives
         uses: actions/upload-artifact@v4
         with:
@@ -113,6 +133,7 @@ jobs:
             out/*.tgz
             src/rRTSPServer/_install/bin/rRTSPServer
             src/h264grabber/_install/bin/h264grabber
+            src/mqtt-config/_install/bin/mqtt-config
           generate_release_notes: true
           draft: false
           prerelease: false

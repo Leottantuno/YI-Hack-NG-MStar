@@ -135,15 +135,32 @@ for wrap in cloudAPI cloudAPI_fake; do
     fi
 done
 
-# mqtt-config: overlay a prebuilt binary if present. compile.mqtt-config needs
-# mosquitto / wolfssl / wolfmqtt install trees; pack_release does not rebuild those.
+# mqtt-config: overlay the patched ARM binary. USE_MOSQUITTO=1 needs libmosquitto
+# from src/mosquitto (wolfssl/wolfmqtt are unused in this build). Rebuild if missing.
 MQTT_BIN="$WORKSPACE/src/mqtt-config/_install/bin/mqtt-config"
-if [ -f "$MQTT_BIN" ]; then
+if [ ! -x "$MQTT_BIN" ]; then
+    echo "    building mqtt-config via Docker toolchain..."
+    if [ ! -f "$WORKSPACE/src/mosquitto/mosquitto/lib/mosquitto.h" ]; then
+        echo "ERROR: mosquitto sources missing. Run: git submodule update --init src/mosquitto/mosquitto"
+        exit 1
+    fi
+    docker run --rm --platform linux/amd64 \
+      --entrypoint bash \
+      -v "$WORKSPACE:/workspace" \
+      -w /workspace \
+      "$YI_HACK_IMAGE" \
+      -c "set -e
+          export PATH=/opt/yi/arm-linux-gnueabihf-4.8.3-201404/bin:\$PATH
+          cd /workspace/src/mosquitto && chmod +x compile.mosquitto && ./compile.mosquitto
+          cd /workspace/src/mqtt-config && chmod +x compile.mqtt-config && ./compile.mqtt-config"
+fi
+if [ -x "$MQTT_BIN" ]; then
     cp -f "$MQTT_BIN" "$FS_DIR/yi-hack/bin/mqtt-config"
     chmod 755 "$FS_DIR/yi-hack/bin/mqtt-config"
     echo "    overlaid bin/mqtt-config from src/mqtt-config/_install"
 else
-    echo "    note: mqtt-config not built in this tree; keeping base image binary"
+    echo "ERROR: mqtt-config binary missing — refuse to ship the unpatched base image binary"
+    exit 1
 fi
 
 # Stock camera busybox has no sha256sum applet. Overlay a small verifier so
@@ -239,7 +256,7 @@ assert_pack_overlay() {
         echo "ERROR: stripped basenames still present:$missing"
         exit 1
     fi
-    echo "    OK stripped basenames absent"
+    echo "    OK stripped basenames absent (rtsp_server_yi/h264grabber2 on full and slim)"
 
     if [ ! -f "$yh/etc/passwd" ]; then
         echo "ERROR: etc/passwd missing after overlay"

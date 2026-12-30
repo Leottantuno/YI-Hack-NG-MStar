@@ -13,10 +13,13 @@ LOG_FILE="/dev/null"
 LOGWIFI_FILE="/tmp/sd/hack_wififailsafe.log"
 
 FAILSAFE_WIFI=0
+# Stall counters: grabber PID present but CPU ticks frozen while the camera is on.
 COUNTER_H=0
 COUNTER_L=0
 COUNTER_LIMIT=10
 INTERVAL=10
+LAST_TICKS_H=""
+LAST_TICKS_L=""
 
 get_camera_config()
 {
@@ -38,6 +41,73 @@ restart_rtsp()
 is_running()
 {
     ps | grep -v grep | grep -q "$1"
+}
+
+# BusyBox ps on this firmware has no pidof; take the first matching PID.
+grabber_pid()
+{
+    ps | grep -v grep | grep "$1" | awk 'NR==1{print $1}'
+}
+
+grabber_ticks()
+{
+    GPID=$(grabber_pid "$1")
+    if [ -z "$GPID" ] || [ ! -r "/proc/$GPID/stat" ]; then
+        echo ""
+        return
+    fi
+    awk '{print $14+$15}' "/proc/$GPID/stat"
+}
+
+# PID checks catch a dead grabber. This catches a live PID that stopped encoding.
+check_grabber_stall()
+{
+    STREAM_CONF=$(get_config RTSP_STREAM)
+    if [ "$(get_camera_config SWITCH_ON)" != "yes" ]; then
+        COUNTER_H=0
+        COUNTER_L=0
+        LAST_TICKS_H=""
+        LAST_TICKS_L=""
+        return
+    fi
+
+    if [ "$STREAM_CONF" = "high" ] || [ "$STREAM_CONF" = "both" ]; then
+        TICKS=$(grabber_ticks "h264grabber_h")
+        if [ -n "$TICKS" ] && [ -n "$LAST_TICKS_H" ] && [ "$TICKS" -eq "$LAST_TICKS_H" ]; then
+            COUNTER_H=$((COUNTER_H + 1))
+        else
+            COUNTER_H=0
+        fi
+        LAST_TICKS_H="$TICKS"
+    else
+        COUNTER_H=0
+        LAST_TICKS_H=""
+    fi
+
+    if [ "$STREAM_CONF" = "low" ] || [ "$STREAM_CONF" = "both" ]; then
+        TICKS=$(grabber_ticks "h264grabber_l")
+        if [ -n "$TICKS" ] && [ -n "$LAST_TICKS_L" ] && [ "$TICKS" -eq "$LAST_TICKS_L" ]; then
+            COUNTER_L=$((COUNTER_L + 1))
+        else
+            COUNTER_L=0
+        fi
+        LAST_TICKS_L="$TICKS"
+    else
+        COUNTER_L=0
+        LAST_TICKS_L=""
+    fi
+
+    if [ "$COUNTER_H" -ge "$COUNTER_LIMIT" ] || [ "$COUNTER_L" -ge "$COUNTER_LIMIT" ]; then
+        echo "$(date +'%Y-%m-%d %H:%M:%S') - Grabber CPU ticks stalled (h=$COUNTER_H l=$COUNTER_L), restarting RTSP..." >> $LOG_FILE
+        killall -q rRTSPServer go2rtc
+        killall -q h264grabber h264grabber_l h264grabber_h
+        sleep 1
+        restart_rtsp
+        COUNTER_H=0
+        COUNTER_L=0
+        LAST_TICKS_H=""
+        LAST_TICKS_L=""
+    fi
 }
 
 check_rtsp()
@@ -243,6 +313,7 @@ do
     else
         check_rtsp
     fi
+    check_grabber_stall
     check_rmm
     check_mqtt
     check_wifi
@@ -250,7 +321,5 @@ do
     echo 1500 > /sys/class/net/eth0/mtu 2>/dev/null
     echo 1500 > /sys/class/net/wlan0/mtu 2>/dev/null
 
-    if [ "$COUNTER_H" -eq 0 ] && [ "$COUNTER_L" -eq 0 ]; then
-        sleep "$INTERVAL"
-    fi
+    sleep "$INTERVAL"
 done

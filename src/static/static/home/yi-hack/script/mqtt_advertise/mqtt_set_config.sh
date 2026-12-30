@@ -20,6 +20,70 @@ get_mqtt_advertise_config() {
     grep -w $1 $YI_HACK_PREFIX/$CONF_MQTT_ADVERTISE_FILE | cut -d "=" -f2-
 }
 
+# Camera keys HA / mqtt_advertise may set. Reject anything else before sed.
+camera_key_allowed() {
+    case "$1" in
+        SWITCH_ON|SAVE_VIDEO_ON_MOTION|SENSITIVITY|BABY_CRYING_DETECT|SOUND_DETECTION|SOUND_SENSITIVITY|LED|ROTATE|IR|CRUISE|PTZ_PRESET|MOTION_DETECTION|AI_HUMAN_DETECTION|AI_VEHICLE_DETECTION|AI_ANIMAL_DETECTION|FACE_DETECTION|MOTION_TRACKING)
+            return 0 ;;
+        *)
+            return 1 ;;
+    esac
+}
+
+camera_value_ok() {
+    KEY="$1"
+    VALUE="$2"
+    NL='
+'
+    case "$VALUE" in
+        *"$NL"*) return 1 ;;
+    esac
+    case "$VALUE" in
+        *[\;\`\$\|\&\<\>\(\)\{\}\'\"\\]*) return 1 ;;
+    esac
+    case "$KEY" in
+        SWITCH_ON|SAVE_VIDEO_ON_MOTION|BABY_CRYING_DETECT|SOUND_DETECTION|LED|ROTATE|IR|MOTION_DETECTION|AI_HUMAN_DETECTION|AI_VEHICLE_DETECTION|AI_ANIMAL_DETECTION|FACE_DETECTION|MOTION_TRACKING)
+            case "$VALUE" in
+                yes|no|on|off) return 0 ;;
+                *) return 1 ;;
+            esac
+            ;;
+        SENSITIVITY)
+            case "$VALUE" in
+                low|medium|high) return 0 ;;
+                *) return 1 ;;
+            esac
+            ;;
+        CRUISE)
+            case "$VALUE" in
+                no|presets|360|on|off) return 0 ;;
+                *) return 1 ;;
+            esac
+            ;;
+        SOUND_SENSITIVITY)
+            case "$VALUE" in
+                ''|*[!0-9]*) return 1 ;;
+            esac
+            if [ "$VALUE" -ge 30 ] && [ "$VALUE" -le 90 ]; then
+                return 0
+            fi
+            return 1
+            ;;
+        PTZ_PRESET)
+            case "$VALUE" in
+                ''|*[!0-9]*) return 1 ;;
+            esac
+            if [ "$VALUE" -ge 0 ] && [ "$VALUE" -le 7 ]; then
+                return 0
+            fi
+            return 1
+            ;;
+        *)
+            return 1
+            ;;
+    esac
+}
+
 MQTT_IP=$(get_config MQTT_IP)
 MQTT_PORT=$(get_config MQTT_PORT)
 MQTT_USER=$(get_config MQTT_USER)
@@ -76,6 +140,13 @@ $YI_HACK_PREFIX/bin/mosquitto_sub -v -h $HOST -t $TOPIC_SET -t $TOPIC_CMD | whil
     CONF_UPPER=$(echo "$FULL_TOPIC" | awk -F / '{ print $(NF-1)}')
     CONF=$(echo "$CONF_UPPER" | awk '{ print tolower($0) }')
 
+    if ! camera_key_allowed "$CONF_UPPER"; then
+        continue
+    fi
+    if ! camera_value_ok "$CONF_UPPER" "$VAL"; then
+        continue
+    fi
+
     sed -i "s/^\(${CONF_UPPER}\s*=\s*\).*$/\1${VAL}/" $YI_HACK_PREFIX/$CONF_FILE
     IPC_OPT=""
     case "$CONF" in
@@ -108,13 +179,24 @@ $YI_HACK_PREFIX/bin/mosquitto_sub -v -h $HOST -t $TOPIC_SET -t $TOPIC_CMD | whil
         ptz_preset)
             IPC_OPT="-p"
         ;;
+        sensitivity)
+            IPC_OPT="-s"
+        ;;
+        sound_sensitivity)
+            IPC_OPT="-n"
+        ;;
+        cruise)
+            IPC_OPT="-C"
+        ;;
     esac
     if [ "$VAL" = "no" ] || [ "$VAL" = "off" ] ; then
         VAL="off"
     elif [ "$VAL" = "yes" ] || [ "$VAL" = "on" ] ; then
         VAL="on"
     fi
-    ipc_cmd $IPC_OPT $VAL &
+    if [ -n "$IPC_OPT" ]; then
+        ipc_cmd $IPC_OPT $VAL &
+    fi
 
     $YI_HACK_PREFIX/$CONFIG_SET
 done

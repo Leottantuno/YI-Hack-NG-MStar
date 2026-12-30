@@ -411,8 +411,13 @@ fi
 
 unset TZ
 
+# SD overlay hook: any readable /tmp/sd/yi-hack/startup.sh runs as root at boot.
+# There is no extra flag file — lab and fresh-flash bootstrap rely on this path.
+# Residual risk: a swapped SD card can execute arbitrary commands. Mitigate by
+# treating the SD as trusted media, same as firmware images staged on /tmp/sd.
 log "Starting custom startup.sh"
 if [ -f "/tmp/sd/yi-hack/startup.sh" ]; then
+    log "Executing SD overlay /tmp/sd/yi-hack/startup.sh" 1
     /tmp/sd/yi-hack/startup.sh
 fi
 

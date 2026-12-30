@@ -9,6 +9,18 @@ get_mqtt_advertise_config() {
     grep -w $1 $YI_HACK_PREFIX/$CONF_MQTT_ADVERTISE_FILE | cut -d "=" -f2-
 }
 
+# Same charset gate as set_configs.sh: schedule only, command is appended below.
+cron_schedule_ok() {
+    case "$1" in
+        '')
+            return 1 ;;
+        *[!0-9*,/\ \-]*)
+            return 1 ;;
+        *)
+            return 0 ;;
+    esac
+}
+
 $YI_HACK_PREFIX/script/mqtt_advertise/check_conf.sh
 
 MQTT_ADV_LINK_ENABLE=$(get_mqtt_advertise_config MQTT_ADV_LINK_ENABLE)
@@ -36,7 +48,7 @@ if [ "$MQTT_ADV_LINK_ENABLE" = "yes" ]; then
     if [ "$MQTT_ADV_LINK_BOOT" = "yes" ]; then
         $YI_HACK_PREFIX/script/mqtt_advertise/mqtt_adv_links.sh &
     fi
-    if [ "$MQTT_ADV_LINK_CRON" = "yes" ]; then
+    if [ "$MQTT_ADV_LINK_CRON" = "yes" ] && cron_schedule_ok "$MQTT_ADV_LINK_CRONTAB"; then
         echo "$MQTT_ADV_LINK_CRONTAB  $YI_HACK_PREFIX/script/mqtt_advertise/mqtt_adv_links.sh" >>/var/spool/cron/crontabs/root
     fi
 fi
@@ -44,7 +56,7 @@ if [ "$MQTT_ADV_INFO_GLOBAL_ENABLE" = "yes" ]; then
     if [ "$MQTT_ADV_INFO_GLOBAL_BOOT" = "yes" ]; then
         $YI_HACK_PREFIX/script/mqtt_advertise/mqtt_adv_info_global.sh &
     fi
-    if [ "$MQTT_ADV_INFO_GLOBAL_CRON" = "yes" ]; then
+    if [ "$MQTT_ADV_INFO_GLOBAL_CRON" = "yes" ] && cron_schedule_ok "$MQTT_ADV_INFO_GLOBAL_CRONTAB"; then
         echo "$MQTT_ADV_INFO_GLOBAL_CRONTAB  $YI_HACK_PREFIX/script/mqtt_advertise/mqtt_adv_info_global.sh" >>/var/spool/cron/crontabs/root
     fi
 fi
@@ -52,7 +64,7 @@ if [ "$MQTT_ADV_CAMERA_SETTING_ENABLE" = "yes" ] || [ "$HOMEASSISTANT_ENABLE" = 
     if [ "$MQTT_ADV_CAMERA_SETTING_BOOT" = "yes" ]; then
         $YI_HACK_PREFIX/script/mqtt_advertise/mqtt_adv_config.sh &
     fi
-    if [ "$MQTT_ADV_CAMERA_SETTING_CRON" = "yes" ]; then
+    if [ "$MQTT_ADV_CAMERA_SETTING_CRON" = "yes" ] && cron_schedule_ok "$MQTT_ADV_CAMERA_SETTING_CRONTAB"; then
         echo "$MQTT_ADV_CAMERA_SETTING_CRONTAB  $YI_HACK_PREFIX/script/mqtt_advertise/mqtt_adv_config.sh" >>/var/spool/cron/crontabs/root
     fi
 
@@ -62,7 +74,7 @@ if [ "$MQTT_ADV_TELEMETRY_ENABLE" = "yes" ]; then
     if [ "$MQTT_ADV_TELEMETRY_BOOT" = "yes" ]; then
         $YI_HACK_PREFIX/script/mqtt_advertise/mqtt_adv_telemetry.sh &
     fi
-    if [ "$MQTT_ADV_TELEMETRY_CRON" = "yes" ]; then
+    if [ "$MQTT_ADV_TELEMETRY_CRON" = "yes" ] && cron_schedule_ok "$MQTT_ADV_TELEMETRY_CRONTAB"; then
         echo "$MQTT_ADV_TELEMETRY_CRONTAB  $YI_HACK_PREFIX/script/mqtt_advertise/mqtt_adv_telemetry.sh" >>/var/spool/cron/crontabs/root
     fi
 fi
@@ -72,7 +84,7 @@ if [ "$HOMEASSISTANT_ENABLE" = "yes" ]; then
     if [ "$HOMEASSISTANT_BOOT" = "yes" ]; then
         $YI_HACK_PREFIX/script/mqtt_advertise/mqtt_adv_homeassistant.sh &
     fi
-    if [ "$HOMEASSISTANT_CRON" = "yes" ]; then
+    if [ "$HOMEASSISTANT_CRON" = "yes" ] && cron_schedule_ok "$HOMEASSISTANT_CRONTAB"; then
         echo "$HOMEASSISTANT_CRONTAB  $YI_HACK_PREFIX/script/mqtt_advertise/mqtt_adv_homeassistant.sh" >>/var/spool/cron/crontabs/root
     fi
 fi
