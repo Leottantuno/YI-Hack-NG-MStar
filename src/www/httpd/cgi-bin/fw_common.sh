@@ -33,8 +33,9 @@ fw_json_escape()
 
 fw_archive_size_ok()
 {
-    ARCHIVE="$1"
-    SIZE=$(ls -l "$ARCHIVE" 2>/dev/null | awk '{print $5}')
+    # Do not reuse ARCHIVE: callers keep the basename in ARCHIVE.
+    FW_ARCHIVE_PATH="$1"
+    SIZE=$(ls -l "$FW_ARCHIVE_PATH" 2>/dev/null | awk '{print $5}')
     if [ -z "$SIZE" ] || [ "$SIZE" -lt "$MIN_FW_BYTES" ]; then
         return 1
     fi
@@ -43,20 +44,20 @@ fw_archive_size_ok()
 
 fw_archive_tar_ok()
 {
-    ARCHIVE="$1"
-    tar -ztf "$ARCHIVE" >/dev/null 2>&1
+    FW_ARCHIVE_PATH="$1"
+    tar -ztf "$FW_ARCHIVE_PATH" >/dev/null 2>&1
 }
 
 fw_archive_model_ok()
 {
-    ARCHIVE="$1"
+    FW_ARCHIVE_PATH="$1"
     MODEL_SUFFIX="$2"
     # If model file missing on device, skip model gate (legacy behaviour)
     if [ -z "$MODEL_SUFFIX" ]; then
         return 0
     fi
-    HAS_SYS=$(tar -ztf "$ARCHIVE" 2>/dev/null | grep -E "(^|/)sys_${MODEL_SUFFIX}$")
-    HAS_HOME=$(tar -ztf "$ARCHIVE" 2>/dev/null | grep -E "(^|/)home_${MODEL_SUFFIX}$")
+    HAS_SYS=$(tar -ztf "$FW_ARCHIVE_PATH" 2>/dev/null | grep -E "(^|/)sys_${MODEL_SUFFIX}$")
+    HAS_HOME=$(tar -ztf "$FW_ARCHIVE_PATH" 2>/dev/null | grep -E "(^|/)home_${MODEL_SUFFIX}$")
     if [ -z "$HAS_SYS" ] || [ -z "$HAS_HOME" ]; then
         return 1
     fi
