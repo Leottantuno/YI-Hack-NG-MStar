@@ -20,6 +20,9 @@ PACK_STRIP_EXTRA="${PACK_STRIP_EXTRA:-}"
 # Pin toolchain image by digest (borodiliz/yi-hack:latest resolved 2026-11-02)
 YI_HACK_IMAGE="${YI_HACK_IMAGE:-borodiliz/yi-hack@sha256:3af230b23f26b0e5ddee942cd6b2a78da5eb7c8c6e8c615e453cd8b806a1b339}"
 BASE_SHA_FILE="${BASE_SHA_FILE:-$WORKSPACE/scripts/base-firmware.sha256}"
+# GitHub Actions Docker writes root-owned files; chown back so later host chmod works.
+HOST_UID="$(id -u)"
+HOST_GID="$(id -g)"
 
 case "$PACK_PROFILE" in
     full|slim) ;;
@@ -72,7 +75,7 @@ docker run --rm --platform linux/amd64 \
   -v "$WORKSPACE:/workspace" \
   -w /workspace \
   "$YI_HACK_IMAGE" \
-  -c "python /usr/local/bin/jefferson /workspace/.fw_build_${CAMERA_MODEL}/home_${CAMERA_MODEL} -d /workspace/.fw_build_${CAMERA_MODEL}/extracted && chmod -R 777 /workspace/.fw_build_${CAMERA_MODEL}"
+  -c "python /usr/local/bin/jefferson /workspace/.fw_build_${CAMERA_MODEL}/home_${CAMERA_MODEL} -d /workspace/.fw_build_${CAMERA_MODEL}/extracted && chown -R ${HOST_UID}:${HOST_GID} /workspace/.fw_build_${CAMERA_MODEL} && chmod -R u+rwX /workspace/.fw_build_${CAMERA_MODEL}"
 FS_DIR="$WORK_DIR/extracted/fs_1"
 if [ ! -d "$FS_DIR/yi-hack" ]; then
     echo "ERROR: fs_1/yi-hack directory not found in extracted partition."
@@ -299,7 +302,7 @@ docker run --rm --platform linux/amd64 \
   -v "$WORKSPACE:/workspace" \
   -w /workspace \
   "$YI_HACK_IMAGE" \
-  -c "mkfs.jffs2 -l -e 0x10000 -r /workspace/.fw_build_${CAMERA_MODEL}/extracted/fs_1 -o /workspace/.fw_build_${CAMERA_MODEL}/home_${CAMERA_MODEL} && chmod -R 777 /workspace/.fw_build_${CAMERA_MODEL}"
+  -c "mkfs.jffs2 -l -e 0x10000 -r /workspace/.fw_build_${CAMERA_MODEL}/extracted/fs_1 -o /workspace/.fw_build_${CAMERA_MODEL}/home_${CAMERA_MODEL} && chown -R ${HOST_UID}:${HOST_GID} /workspace/.fw_build_${CAMERA_MODEL}"
 
 HOME_SIZE="$(stat -f%z "$WORK_DIR/home_${CAMERA_MODEL}" 2>/dev/null || stat -c%s "$WORK_DIR/home_${CAMERA_MODEL}")"
 # JFFS2 HOME partition is ~12.2MB (12845056 typical); leave margin for compression variance
